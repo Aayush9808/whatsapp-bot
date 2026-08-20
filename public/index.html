@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WhatsApp Bot Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    margin: 0;
+    padding: 24px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 20px; }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #1e293b;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #64748b; }
+  .dot.running { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+  .dot.paused { background: #eab308; box-shadow: 0 0 8px #eab308; }
+  .dot.stopped { background: #64748b; }
+  .status-text { font-weight: 600; text-transform: uppercase; font-size: 13px; letter-spacing: 0.05em; }
+  .status-detail { color: #94a3b8; font-size: 13px; margin-left: auto; }
+
+  .card {
+    background: #1e293b;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 14px; color: #cbd5e1; }
+
+  label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; margin-top: 14px; }
+  label:first-of-type { margin-top: 0; }
+  input[type=text], input[type=number], input[type=datetime-local], textarea, select {
+    width: 100%;
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #e2e8f0;
+    border-radius: 6px;
+    padding: 9px 10px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  textarea { resize: vertical; min-height: 64px; }
+  .hint { color: #64748b; font-size: 12px; margin-top: 4px; }
+  .radio-row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .radio-row label { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 0; }
+  .radio-row input { width: auto; }
+  .field-group { display: none; }
+  .field-group.active { display: block; }
+  .group-row { display: flex; gap: 8px; align-items: flex-end; }
+  .group-row select { flex: 1; }
+  .interval-row { display: flex; gap: 10px; }
+  .interval-field { flex: 1; }
+  .interval-field .hint { text-align: center; margin-top: 4px; }
+
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+  button {
+    flex: 1;
+    min-width: 120px;
+    border: none;
+    border-radius: 8px;
+    padding: 16px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.02em;
+  }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-start { background: #22c55e; color: #052e16; }
+  .btn-stop { background: #ef4444; color: #450a0a; }
+  .btn-pause { background: #eab308; color: #422006; }
+  .btn-resume { background: #3b82f6; color: #172554; }
+  .btn-small { flex: none; min-width: 0; padding: 9px 12px; font-size: 13px; background: #334155; color: #e2e8f0; }
+
+  .error-box { background: #450a0a; border: 1px solid #ef4444; color: #fecaca; border-radius: 8px; padding: 12px 14px; font-size: 13px; margin-top: 14px; display: none; }
+
+  #log {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 12px;
+    height: 240px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  #log .line { color: #94a3b8; }
+  #log .line .time { color: #475569; margin-right: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WhatsApp Bot Dashboard</h1>
+  <div class="sub">Configure, start, pause, and monitor scheduled sends.</div>
+
+  <div class="status-bar">
+    <div class="dot stopped" id="statusDot"></div>
+    <div class="status-text" id="statusText">STOPPED</div>
+    <div class="status-detail" id="statusDetail"></div>
+  </div>
+
+  <div class="card">
+    <h2>Message</h2>
+
+    <label>What to send</label>
+    <div class="radio-row">
+      <label><input type="radio" name="messageType" value="text" checked> Text only</label>
+      <label><input type="radio" name="messageType" value="sticker"> Sticker only</label>
+      <label><input type="radio" name="messageType" value="both"> Both</label>
+    </div>
+
+    <div class="field-group active" data-for="messageType" data-show="text,both">
+      <label>Message text</label>
+      <textarea id="text" placeholder="Reminder #{n}: don't forget!"></textarea>
+      <div class="hint">Use <code>{n}</code> anywhere to insert the send number (1, 2, 3, ...).</div>
+    </div>
+
+    <div class="field-group" data-for="messageType" data-show="sticker,both">
+      <label>Sticker file path (.webp)</label>
+      <input type="text" id="stickerPath" placeholder="/path/to/sticker.webp">
+    </div>
+
+    <label>Interval</label>
+    <div class="interval-row">
+      <div class="interval-field">
+        <input type="number" id="intervalHours" min="0" step="1" value="0">
+        <div class="hint">Hours</div>
+      </div>
+      <div class="interval-field">
+        <input type="number" id="intervalMinutes" min="0" step="1" value="0">
+        <div class="hint">Minutes</div>
+      </div>
+      <div class="interval-field">
+        <input type="number" id="intervalSeconds" min="0" step="1" value="0">
+        <div class="hint">Seconds</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Stop condition</h2>
+    <div class="radio-row">
+      <label><input type="radio" name="stopType" value="manual" checked> Never (manual stop)</label>
+      <label><input type="radio" name="stopType" value="count"> After N sends</label>
+      <label><input type="radio" name="stopType" value="date"> At date &amp; time</label>
+    </div>
+
+    <div class="field-group" data-for="stopType" data-show="count">
+      <label>Stop after how many sends</label>
+      <input type="number" id="stopCount" min="1" value="10">
+    </div>
+
+    <div class="field-group" data-for="stopType" data-show="date">
+      <label>Stop date &amp; time</label>
+      <input type="datetime-local" id="stopDate">
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Target</h2>
+    <div class="radio-row">
+      <label><input type="radio" name="targetType" value="dm" checked> Direct message</label>
+      <label><input type="radio" name="targetType" value="group"> Group</label>
+    </div>
+
+    <div class="field-group active" data-for="targetType" data-show="dm">
+      <label>Phone number (country code, digits only)</label>
+      <input type="text" id="phoneNumber" placeholder="15551234567">
+    </div>
+
+    <div class="field-group" data-for="targetType" data-show="group">
+      <label>Group</label>
+      <div class="group-row">
+        <select id="groupSelect"><option value="">No groups loaded — click Refresh</option></select>
+        <button type="button" class="btn-small" id="refreshGroups">Refresh</button>
+      </div>
+    </div>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <div class="btn-row">
+      <button class="btn-start" id="startBtn">Start</button>
+      <button class="btn-pause" id="pauseBtn" disabled>Pause</button>
+      <button class="btn-resume" id="resumeBtn" disabled>Resume</button>
+      <button class="btn-stop" id="stopBtn" disabled>Stop</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Live log</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function currentRadio(name) {
+  return document.querySelector(`input[name="${name}"]:checked`).value;
+}
+
+function refreshFieldGroups() {
+  document.querySelectorAll('.field-group').forEach((el) => {
+    const forName = el.dataset.for;
+    const show = el.dataset.show.split(',');
+    el.classList.toggle('active', show.includes(currentRadio(forName)));
+  });
+}
+document.querySelectorAll('input[type=radio]').forEach((r) => r.addEventListener('change', refreshFieldGroups));
+
+let groupList = [];
+async function loadGroups() {
+  const sel = $('groupSelect');
+  sel.innerHTML = '<option value="">Loading...</option>';
+  try {
+    const res = await fetch('/api/groups');
+    const data = await res.json();
+    if (!res.ok) {
+      sel.innerHTML = `<option value="">${data.error || 'Failed to load groups'}</option>`;
+      return;
+    }
+    groupList = data.groups;
+    sel.innerHTML = groupList.map((g, i) => `<option value="${i}">${g.subject}</option>`).join('')
+      || '<option value="">No groups found</option>';
+  } catch (err) {
+    sel.innerHTML = '<option value="">Failed to load groups</option>';
+  }
+}
+$('refreshGroups').addEventListener('click', loadGroups);
+
+function buildPayload() {
+  const messageType = currentRadio('messageType');
+  const stopType = currentRadio('stopType');
+  const targetType = currentRadio('targetType');
+
+  const payload = {
+    messageType,
+    interval: {
+      hours: Number($('intervalHours').value) || 0,
+      minutes: Number($('intervalMinutes').value) || 0,
+      seconds: Number($('intervalSeconds').value) || 0,
+    },
+    stopType,
+    targetType,
+  };
+
+  if (messageType === 'text' || messageType === 'both') payload.text = $('text').value;
+  if (messageType === 'sticker' || messageType === 'both') payload.stickerPath = $('stickerPath').value;
+
+  if (stopType === 'count') payload.stopCount = Number($('stopCount').value);
+  if (stopType === 'date') payload.stopDate = $('stopDate').value;
+
+  if (targetType === 'dm') {
+    payload.phoneNumber = $('phoneNumber').value;
+  } else {
+    const idx = $('groupSelect').value;
+    payload.selectedGroup = groupList[idx] || null;
+  }
+
+  return payload;
+}
+
+function showErrors(errors) {
+  const box = $('errorBox');
+  if (!errors || errors.length === 0) {
+    box.style.display = 'none';
+    box.textContent = '';
+    return;
+  }
+  box.style.display = 'block';
+  box.innerHTML = errors.map((e) => `&bull; ${e}`).join('<br>');
+}
+
+$('startBtn').addEventListener('click', async () => {
+  showErrors(null);
+
+  const payload = buildPayload();
+  const { hours, minutes, seconds } = payload.interval;
+  if (hours + minutes + seconds <= 0) {
+    showErrors(['Interval must be greater than 0 — set at least one of hours, minutes, or seconds']);
+    return;
+  }
+
+  const res = await fetch('/api/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) showErrors(data.errors || [data.error || 'Failed to start']);
+});
+
+$('pauseBtn').addEventListener('click', () => fetch('/api/pause', { method: 'POST' }));
+$('resumeBtn').addEventListener('click', () => fetch('/api/resume', { method: 'POST' }));
+$('stopBtn').addEventListener('click', () => fetch('/api/stop', { method: 'POST' }));
+
+function setStatus(status, sendCount) {
+  const dot = $('statusDot');
+  const text = $('statusText');
+  dot.className = `dot ${status}`;
+  text.textContent = status.toUpperCase();
+  $('statusDetail').textContent = typeof sendCount === 'number' ? `${sendCount} sent` : '';
+
+  $('startBtn').disabled = false;
+  $('pauseBtn').disabled = status !== 'running';
+  $('resumeBtn').disabled = status !== 'paused';
+  $('stopBtn').disabled = status === 'stopped';
+}
+
+function appendLog(entry) {
+  const log = $('log');
+  const line = document.createElement('div');
+  line.className = 'line';
+  const t = new Date(entry.time).toLocaleTimeString();
+  line.innerHTML = `<span class="time">${t}</span>${entry.message}`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function prefill() {
+  try {
+    const res = await fetch('/api/config');
+    const { config } = await res.json();
+    if (!config) return;
+
+    document.querySelector(`input[name="messageType"][value="${config.messageType}"]`).checked = true;
+    if (config.text) $('text').value = config.text;
+    if (config.stickerPath) $('stickerPath').value = config.stickerPath;
+
+    const total = config.intervalSeconds || 0;
+    $('intervalHours').value = Math.floor(total / 3600);
+    $('intervalMinutes').value = Math.floor((total % 3600) / 60);
+    $('intervalSeconds').value = total % 60;
+
+    document.querySelector(`input[name="stopType"][value="${config.stopCondition.type}"]`).checked = true;
+    if (config.stopCondition.type === 'count') $('stopCount').value = config.stopCondition.value;
+    if (config.stopCondition.type === 'date') $('stopDate').value = config.stopCondition.value.slice(0, 16);
+
+    document.querySelector(`input[name="targetType"][value="${config.target.type}"]`).checked = true;
+    if (config.target.type === 'dm') {
+      $('phoneNumber').value = config.target.jid.split('@')[0];
+    }
+    refreshFieldGroups();
+  } catch (err) {
+    // no saved config yet, ignore
+  }
+}
+
+async function loadStatus() {
+  const res = await fetch('/api/status');
+  const data = await res.json();
+  setStatus(data.status, data.sendCount);
+}
+
+function connectLogStream() {
+  const es = new EventSource('/api/logs/stream');
+  es.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.type === 'log') {
+      appendLog(data);
+      setStatus($('statusDot').className.replace('dot ', ''), data.sendCount);
+    } else if (data.type === 'status') {
+      setStatus(data.status, data.sendCount);
+    }
+  };
+  es.onerror = () => {
+    es.close();
+    setTimeout(connectLogStream, 2000);
+  };
+}
+
+refreshFieldGroups();
+prefill();
+loadStatus();
+connectLogStream();
+</script>
+</body>
+</html>
